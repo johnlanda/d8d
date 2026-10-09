@@ -1,0 +1,16 @@
+{
+  "name": "@d8d/content",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@d8d/engine": "workspace:*",
+    "zod": "^3.25.0"
+  }
+}

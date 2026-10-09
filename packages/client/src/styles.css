@@ -1,0 +1,299 @@
+:root {
+  --bg: #12101a;
+  --panel: #1d1a29;
+  --line: #3a3550;
+  --text: #ece8f6;
+  --muted: #9a93b3;
+  --accent: #ffd84f;
+  --blue: #4f8fd9;
+  --red: #d94f4f;
+  --pixel: 'Press Start 2P', ui-monospace, monospace;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 ui-sans-serif, system-ui, sans-serif;
+}
+
+h1,
+h2 {
+  font-family: var(--pixel);
+  font-weight: normal;
+}
+
+h2 {
+  font-size: 11px;
+  color: var(--accent);
+  margin: 0 0 10px;
+}
+
+.logo {
+  font-size: 48px;
+  margin: 0;
+  color: var(--accent);
+  text-shadow: 4px 4px 0 #8a3a1a;
+}
+
+.logo.small {
+  font-size: 18px;
+  text-shadow: 2px 2px 0 #8a3a1a;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+code {
+  background: #0003;
+  padding: 1px 4px;
+  margin-right: 4px;
+}
+
+/* Lobby */
+.lobby {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 48px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tagline {
+  margin: -8px 0 8px;
+  color: var(--muted);
+}
+
+.card {
+  background: var(--panel);
+  border: 2px solid var(--line);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card p {
+  margin: 0;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+input {
+  background: var(--bg);
+  color: var(--text);
+  border: 2px solid var(--line);
+  padding: 8px;
+  font: inherit;
+}
+
+input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.code-input {
+  font-family: var(--pixel);
+  letter-spacing: 4px;
+  text-transform: uppercase;
+}
+
+.swatches {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.swatch {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--line);
+  cursor: pointer;
+}
+
+.swatch.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.btn {
+  background: var(--blue);
+  color: #fff;
+  border: none;
+  border-bottom: 3px solid #2d5a99;
+  padding: 10px 12px;
+  font-family: var(--pixel);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.btn:active {
+  border-bottom-width: 1px;
+  margin-top: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn.wide {
+  width: 100%;
+}
+
+.btn.danger {
+  background: var(--red);
+  border-bottom-color: #8a2a2a;
+}
+
+.btn.ghost {
+  background: transparent;
+  border: 2px solid var(--line);
+  color: var(--muted);
+}
+
+.notice {
+  background: #4a1f2a;
+  border: 2px solid var(--red);
+  padding: 8px;
+  margin: 0;
+}
+
+/* Game */
+.game {
+  display: flex;
+  height: 100%;
+}
+
+.canvas-host {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.sidebar {
+  width: 300px;
+  flex-shrink: 0;
+  background: var(--panel);
+  border-left: 2px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.sidebar header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sidebar section p {
+  margin: 8px 0 0;
+}
+
+.code {
+  font-family: var(--pixel);
+  font-size: 16px;
+  letter-spacing: 3px;
+  border: 2px dashed var(--accent);
+  padding: 6px 8px;
+}
+
+.mode {
+  border: 2px solid var(--line);
+  padding: 10px;
+}
+
+.mode.combat {
+  border-color: var(--red);
+  background: #2a1520;
+}
+
+.mode .label {
+  font-family: var(--pixel);
+  font-size: 10px;
+  margin-bottom: 6px;
+}
+
+.buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.roster {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.roster-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: none;
+  border: 2px solid transparent;
+  color: var(--text);
+  padding: 4px 6px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.roster-item:disabled {
+  cursor: default;
+}
+
+.roster-item.on {
+  border-color: var(--accent);
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.sidebar footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .game {
+    flex-direction: column;
+  }
+  .canvas-host {
+    min-height: 60vh;
+  }
+  .sidebar {
+    width: 100%;
+    border-left: none;
+    border-top: 2px solid var(--line);
+  }
+}

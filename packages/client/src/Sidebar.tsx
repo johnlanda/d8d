@@ -1,5 +1,6 @@
 import type { Audience, ChatLine, ClientView, Note, PendingRequest, ViewObject } from '@d8d/engine';
 import { useEffect, useRef, useState } from 'react';
+import { chatTag } from './chatTag';
 import { net, useNet } from './net';
 
 function modeLabel(view: ClientView): string {
@@ -203,14 +204,6 @@ function ObjectDetail({ obj }: { obj: ViewObject }) {
 /** Recipient picker value: 'all', 'dm' or `p:<playerId>`. */
 function parseTarget(v: string): Audience {
   return v === 'all' || v === 'dm' ? v : { playerId: v.slice(2) };
-}
-
-function chatTag(line: ChatLine, view: ClientView, names: Record<string, string>): string | null {
-  if (line.to === 'all') return null;
-  const mine =
-    view.role === 'dm' ? line.from.role === 'dm' : line.from.role === 'player' && line.from.playerId === view.playerId;
-  if (!mine) return `whisper from ${line.fromName}`;
-  return `whisper to ${line.to === 'dm' ? 'DM' : (names[line.to.playerId] ?? 'player')}`;
 }
 
 function Chat({ view }: { view: ClientView }) {

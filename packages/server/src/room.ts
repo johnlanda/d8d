@@ -107,7 +107,8 @@ export class Room {
   }
 
   actorForToken(token: string): Actor | undefined {
-    return this.meta.tokens[token];
+    // Own properties only: 'constructor' etc. must not resolve to an inherited non-actor.
+    return Object.prototype.hasOwnProperty.call(this.meta.tokens, token) ? this.meta.tokens[token] : undefined;
   }
 
   attach(peer: Peer, actor: Actor): void {

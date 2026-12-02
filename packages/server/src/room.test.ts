@@ -84,6 +84,9 @@ describe('Room', () => {
     const t = room.issueToken(kira);
     expect(room.actorForToken(t)).toEqual(kira);
     expect(room.actorForToken('nope')).toBeUndefined();
+    for (const inherited of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(room.actorForToken(inherited)).toBeUndefined();
+    }
   });
 });
 

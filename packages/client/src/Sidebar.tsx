@@ -273,7 +273,8 @@ function Chat({ view }: { view: ClientView }) {
         // Keep game keys (WASD, arrows, E, Space, Enter) from reaching the Phaser listeners on window.
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === 'Enter') {
+          // Enter that confirms an IME composition (Japanese, Chinese…) must not send the draft.
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
             e.preventDefault();
             send();
           }

@@ -1,5 +1,5 @@
 import type { Pos } from './geometry';
-import type { GameMap, TileKind, Trigger } from './map';
+import type { GameMap, Interactable, TileKind, Trigger } from './map';
 
 const BASE: Readonly<Record<string, TileKind>> = {
   '#': 'wall',
@@ -15,6 +15,8 @@ export interface AsciiMapOptions {
   rows: readonly string[];
   /** Character → encounter id. The tile underneath is floor. */
   encounters?: Readonly<Record<string, string>>;
+  /** Character → object placed there (each character must appear exactly once). `on` = tile underneath, default floor. */
+  objects?: Readonly<Record<string, Omit<Interactable, 'pos'> & { on?: TileKind }>>;
 }
 
 /**
@@ -22,9 +24,9 @@ export interface AsciiMapOptions {
  *
  * Legend: `#` wall, `.` floor, `,` grass, `~` water, `T` tree,
  * `S` PC spawn (grass), `P` deploy tile (floor), `M` enemy spawn (floor),
- * plus any characters listed in `encounters` (trigger on floor).
+ * plus any characters listed in `encounters` (trigger on floor) or `objects`.
  */
-export function parseAsciiMap({ id, name, rows, encounters = {} }: AsciiMapOptions): GameMap {
+export function parseAsciiMap({ id, name, rows, encounters = {}, objects: objectDefs = {} }: AsciiMapOptions): GameMap {
   const height = rows.length;
   const width = rows[0]?.length ?? 0;
   if (height === 0 || width === 0) throw new Error(`map ${id}: empty`);
@@ -34,6 +36,7 @@ export function parseAsciiMap({ id, name, rows, encounters = {} }: AsciiMapOptio
   const deploy: Pos[] = [];
   const enemySpawns: Pos[] = [];
   const triggers: Trigger[] = [];
+  const objects: Interactable[] = [];
 
   rows.forEach((row, y) => {
     if (row.length !== width) {
@@ -43,7 +46,13 @@ export function parseAsciiMap({ id, name, rows, encounters = {} }: AsciiMapOptio
       const pos = { x, y };
       const base = BASE[ch];
       const encounterId = encounters[ch];
-      if (base) tiles.push(base);
+      const objectDef = objectDefs[ch];
+      if (objectDef) {
+        const { on = 'floor', ...obj } = objectDef;
+        if (objects.some((o) => o.id === obj.id)) throw new Error(`map ${id}: object '${ch}' placed more than once`);
+        tiles.push(on);
+        objects.push({ ...obj, pos });
+      } else if (base) tiles.push(base);
       else if (ch === 'S') {
         tiles.push('grass');
         spawns.push(pos);
@@ -62,5 +71,8 @@ export function parseAsciiMap({ id, name, rows, encounters = {} }: AsciiMapOptio
     });
   });
 
-  return { id, name, width, height, tiles, spawns, deploy, enemySpawns, triggers };
+  for (const [ch, def] of Object.entries(objectDefs)) {
+    if (!objects.some((o) => o.id === def.id)) throw new Error(`map ${id}: object '${ch}' (${def.id}) not placed`);
+  }
+  return { id, name, width, height, tiles, spawns, deploy, enemySpawns, triggers, objects };
 }

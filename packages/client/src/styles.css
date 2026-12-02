@@ -297,3 +297,207 @@ input:focus {
     border-top: 2px solid var(--line);
   }
 }
+
+select {
+  background: var(--bg);
+  color: var(--text);
+  border: 2px solid var(--line);
+  padding: 8px;
+  font: inherit;
+}
+
+.sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.session-item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  background: var(--bg);
+  color: var(--text);
+  border: 2px solid var(--line);
+  padding: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.session-item:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.session-code {
+  font-family: var(--pixel);
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.presence {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-left: auto;
+  background: #555;
+}
+
+.presence.on {
+  background: #4fbf6a;
+}
+
+.presence-line {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.reconnecting {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: #000a;
+  font-family: var(--pixel);
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.blink {
+  animation: blink 1s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blink {
+    animation: none;
+  }
+}
+
+/* Phase 2: objects, dialog, inbox, log */
+.dialog-box {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  background: #0d0b14f2;
+  color: var(--text);
+  border: 4px double var(--text);
+  padding: 14px 18px 18px;
+  font: 15px/1.6 ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.dialog-title {
+  font-family: var(--pixel);
+  font-size: 10px;
+  color: var(--accent);
+}
+
+.dialog-more {
+  position: absolute;
+  right: 12px;
+  bottom: 6px;
+  font-size: 12px;
+  animation: blink 1s steps(2, start) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-more {
+    animation: none;
+  }
+}
+
+h2.sub {
+  margin-top: 14px;
+}
+
+.pack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pack li {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.waiting {
+  border-left: 3px solid var(--accent);
+  padding-left: 8px;
+  color: var(--accent);
+}
+
+.inbox {
+  border: 2px solid var(--accent);
+  padding: 10px;
+  background: #2a2410;
+}
+
+.request {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.request p {
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.row .btn {
+  flex: 1;
+}
+
+.object-detail {
+  border: 2px solid var(--line);
+  padding: 10px;
+}
+
+.object-detail p {
+  margin: 0 0 8px;
+}
+
+.quote {
+  font-style: italic;
+  border-left: 3px solid var(--line);
+  padding-left: 8px;
+}
+
+.log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.log li.dialog {
+  color: var(--accent);
+}

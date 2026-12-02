@@ -1,84 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  type Actor,
-  type Campaign,
-  type Command,
-  type SessionState,
-  apply,
-  buildView,
-  computeFov,
-  createSession,
-  decide,
-  floodReachable,
-  parseAsciiMap,
-  tileIndex,
-} from './index';
-
-const explore = parseAsciiMap({
-  id: 'explore',
-  name: 'Explore',
-  rows: [
-    '##########',
-    '#S.S.....#',
-    '#....#...#',
-    '#....#.E.#',
-    '#....#...#',
-    '##########',
-  ],
-  encounters: { E: 'ambush' },
-});
-
-const battle = parseAsciiMap({
-  id: 'battle',
-  name: 'Battle',
-  rows: [
-    '########',
-    '#PP..MM#',
-    '#PP....#',
-    '########',
-  ],
-});
-
-const campaign: Campaign = {
-  id: 'test',
-  name: 'Test',
-  startMapId: 'explore',
-  maps: { explore, battle },
-  encounters: {
-    ambush: {
-      id: 'ambush',
-      name: 'Ambush',
-      battleMapId: 'battle',
-      monsters: [
-        { name: 'Goblin', color: '#7a4a2a', speed: 6 },
-        { name: 'Goblin', color: '#7a4a2a', speed: 6 },
-      ],
-    },
-  },
-};
-
-const DM: Actor = { role: 'dm' };
-const alice: Actor = { role: 'player', playerId: 'alice' };
-const bob: Actor = { role: 'player', playerId: 'bob' };
-
-/** Run a command and fail the test on rejection. */
-function run(state: SessionState, actor: Actor, cmd: Command): SessionState {
-  const d = decide(state, actor, cmd);
-  if (!d.ok) throw new Error(`rejected: ${d.reason}`);
-  return d.events.reduce(apply, state);
-}
-
-function reason(state: SessionState, actor: Actor, cmd: Command): string | null {
-  const d = decide(state, actor, cmd);
-  return d.ok ? null : d.reason;
-}
-
-function withParty(): SessionState {
-  let s = createSession(campaign);
-  s = run(s, alice, { type: 'join', playerId: 'alice', name: 'Alice', color: '#4f8fd9' });
-  s = run(s, bob, { type: 'join', playerId: 'bob', name: 'Bob', color: '#4fbf6a' });
-  return s;
-}
+import { type SessionState, buildView, computeFov, createSession, floodReachable, parseAsciiMap, tileIndex } from './index';
+import { DM, alice, battle, bob, campaign, explore, reason, run, walkAliceToTrigger, withParty } from './testing';
 
 describe('ascii maps', () => {
   it('parses tiles and markers', () => {
@@ -131,14 +53,6 @@ describe('exploration movement', () => {
     expect(reason(s, DM, { type: 'move', entityId: 'pc:alice', dir: 'S' })).toBeNull();
   });
 });
-
-function walkAliceToTrigger(s: SessionState): SessionState {
-  // From (1,1): east along row 1 to (7,1), then south to the trigger at (7,3).
-  s = run(s, DM, { type: 'move', entityId: 'pc:bob', dir: 'S' }); // get Bob out of the way
-  for (let i = 0; i < 6; i++) s = run(s, alice, { type: 'move', entityId: 'pc:alice', dir: 'E' });
-  s = run(s, alice, { type: 'move', entityId: 'pc:alice', dir: 'S' });
-  return run(s, alice, { type: 'move', entityId: 'pc:alice', dir: 'S' });
-}
 
 describe('encounters', () => {
   it('stepping on a trigger loads the battle map in deployment', () => {

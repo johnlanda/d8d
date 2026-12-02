@@ -14,8 +14,16 @@ const OCTANTS: ReadonlyArray<readonly [number, number, number, number]> = [
   [1, 0, 0, -1],
 ];
 
-/** Tile indices visible from `origin`. Opaque tiles themselves are visible (you see the wall). */
-export function computeFov(map: GameMap, origin: Pos, radius: number): Set<number> {
+/**
+ * Tile indices visible from `origin`. Opaque tiles themselves are visible (you see the wall).
+ * `blocksSight` adds session-dependent blockers such as closed doors.
+ */
+export function computeFov(
+  map: GameMap,
+  origin: Pos,
+  radius: number,
+  blocksSight: (p: Pos) => boolean = () => false,
+): Set<number> {
   const visible = new Set<number>();
   if (!inBounds(map, origin)) return visible;
   visible.add(tileIndex(map, origin));
@@ -45,7 +53,7 @@ export function computeFov(map: GameMap, origin: Pos, radius: number): Set<numbe
         if (start < rSlope) continue;
         if (endSlope > lSlope) break;
         if (dx * dx + dy * dy <= r2 && inBounds(map, p)) visible.add(tileIndex(map, p));
-        const opaque = isOpaqueTile(map, p);
+        const opaque = isOpaqueTile(map, p) || blocksSight(p);
         if (blocked) {
           if (opaque) {
             newStart = rSlope;

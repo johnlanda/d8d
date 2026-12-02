@@ -1,4 +1,5 @@
-import type { ClientView } from '@d8d/engine';
+import type { ClientView, Note, PendingRequest, ViewObject } from '@d8d/engine';
+import { useState } from 'react';
 import { net, useNet } from './net';
 
 function modeLabel(view: ClientView): string {
@@ -9,12 +10,13 @@ function modeLabel(view: ClientView): string {
 }
 
 export function Sidebar() {
-  const { session, view, notice, status, selectedId } = useNet();
+  const { session, view, notice, online, selectedId, selectedObjectId } = useNet();
   if (!session || !view) return null;
   const isDm = session.role === 'dm';
   const c = view.combat;
   const you = view.entities.find((e) => e.id === view.youEntityId);
   const selected = view.entities.find((e) => e.id === selectedId);
+  const selectedObject = view.objects.find((o) => o.id === selectedObjectId);
 
   return (
     <aside className="sidebar">
@@ -24,8 +26,6 @@ export function Sidebar() {
           {session.code}
         </div>
       </header>
-
-      {status === 'reconnecting' && <p className="notice">Reconnecting…</p>}
 
       <section className={`mode ${c ? 'combat' : ''}`}>
         <div className="label">{view.map.name}</div>
@@ -68,6 +68,9 @@ export function Sidebar() {
         </section>
       )}
 
+      {isDm && view.requests.length > 0 && <Inbox requests={view.requests} />}
+      {isDm && selectedObject && <ObjectDetail obj={selectedObject} />}
+
       {!isDm && you && (
         <section>
           <h2>{you.name}</h2>
@@ -78,13 +81,32 @@ export function Sidebar() {
           ) : c?.phase === 'deploy' ? (
             <p className="muted">Arrange yourself in the blue deployment zone.</p>
           ) : (
-            <p className="muted">Arrow keys / WASD to move.</p>
+            <p className="muted">Arrow keys / WASD to move. E / Space to use what's in front of you.</p>
+          )}
+          {view.requests.map((r) => (
+            <p key={r.id} className="waiting">
+              Waiting for the DM… ({r.label.replace(`${you.name} wants to `, '')})
+            </p>
+          ))}
+          <h2 className="sub">Pack</h2>
+          {you.inventory?.length ? (
+            <ul className="pack">
+              {you.inventory.map((i) => (
+                <li key={i.name}>
+                  <span>{i.name}</span>
+                  {i.qty > 1 && <span className="muted">×{i.qty}</span>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">Empty.</p>
           )}
         </section>
       )}
 
       <section>
         <h2>On the map</h2>
+        {!isDm && <p className="muted presence-line">DM {online.includes('dm') ? 'connected' : 'away'}</p>}
         <ul className="roster">
           {view.entities.map((e) => (
             <li key={e.id}>
@@ -95,12 +117,20 @@ export function Sidebar() {
               >
                 <span className="dot" style={{ background: e.color }} />
                 {e.name}
+                {e.ownerId && (
+                  <span
+                    className={`presence ${online.includes(e.ownerId) ? 'on' : ''}`}
+                    title={online.includes(e.ownerId) ? 'connected' : 'away'}
+                  />
+                )}
                 {c?.phase === 'battle' && <span className="muted"> · {c.movementLeft[e.id] ?? 0} mv</span>}
               </button>
             </li>
           ))}
         </ul>
       </section>
+
+      <Log notes={view.log} isDm={isDm} names={Object.fromEntries(view.players.map((p) => [p.id, p.name]))} />
 
       <footer>
         {notice && <p className="notice">{notice}</p>}
@@ -109,5 +139,89 @@ export function Sidebar() {
         </button>
       </footer>
     </aside>
+  );
+}
+
+function Inbox({ requests }: { requests: PendingRequest[] }) {
+  return (
+    <section className="inbox">
+      <h2>Requests ({requests.length})</h2>
+      {requests.map((r) => (
+        <RequestItem key={r.id} request={r} />
+      ))}
+    </section>
+  );
+}
+
+function RequestItem({ request }: { request: PendingRequest }) {
+  const [note, setNote] = useState('');
+  const resolve = (approve: boolean) => net.send({ type: 'resolveRequest', requestId: request.id, approve, note });
+  return (
+    <div className="request">
+      <p>{request.label}</p>
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional note to the player" maxLength={280} />
+      <div className="row">
+        <button className="btn" onClick={() => resolve(true)}>
+          Allow
+        </button>
+        <button className="btn danger" onClick={() => resolve(false)}>
+          Deny
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const MODE_LABEL = { auto: 'Auto', check: 'Check', ask: 'Ask DM' } as const;
+
+function ObjectDetail({ obj }: { obj: ViewObject }) {
+  const d = obj.detail;
+  const state = obj.kind === 'door' ? (obj.open ? 'open' : 'closed') : obj.kind === 'chest' ? (obj.looted ? 'looted' : 'unopened') : null;
+  return (
+    <section className="object-detail">
+      <h2>{obj.name}</h2>
+      <p className="muted">
+        {obj.kind}
+        {state && ` · ${state}`}
+        {d && ` · ${MODE_LABEL[d.mode]}`}
+        {d?.check && ` (DC ${d.check.dc} ${d.check.ability})`}
+      </p>
+      {d?.text && <p className="quote">{d.text}</p>}
+      {d?.loot && <p>Contains: {d.loot.map((i) => (i.qty > 1 ? `${i.qty} ${i.name}` : i.name)).join(', ')}</p>}
+      {d?.link && <p>Leads to: {d.link.mapId}</p>}
+      {(obj.kind === 'door' || obj.kind === 'link') && (
+        <button className="btn" onClick={() => net.interact(null, obj.pos)}>
+          {obj.kind === 'door' ? (obj.open ? 'Close door' : 'Open door') : 'Send the party through'}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function audienceTag(n: Note, names: Record<string, string>): string | null {
+  if (n.audience === 'dm') return 'DM only';
+  if (typeof n.audience === 'object') return `to ${names[n.audience.playerId] ?? 'player'}`;
+  return null;
+}
+
+function Log({ notes, isDm, names }: { notes: Note[]; isDm: boolean; names: Record<string, string> }) {
+  const recent = notes.slice(-8);
+  if (recent.length === 0) return null;
+  return (
+    <section>
+      <h2>Log</h2>
+      <ol className="log">
+        {recent.map((n) => {
+          const tag = isDm ? audienceTag(n, names) : null;
+          return (
+            <li key={n.id} className={n.style}>
+              {tag && <span className="muted">[{tag}] </span>}
+              {n.title && <b>{n.title}: </b>}
+              {n.text}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

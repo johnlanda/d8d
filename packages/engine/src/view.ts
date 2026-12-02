@@ -1,8 +1,31 @@
 import type { Actor } from './commands';
 import { computeFov } from './fov';
-import type { Pos } from './geometry';
-import { type TileKind, tileIndex } from './map';
-import { type Combat, type Entity, type Player, type SessionState, activeMap } from './state';
+import { type Pos, posKey } from './geometry';
+import { type Interactable, type TileKind, tileIndex } from './map';
+import {
+  type Combat,
+  type Entity,
+  type Note,
+  type PendingRequest,
+  type Player,
+  type SessionState,
+  activeMap,
+  objectBlocksSight,
+} from './state';
+
+/** An object as a client sees it. `detail` (how it resolves, what's inside) is DM-only. */
+export interface ViewObject {
+  id: string;
+  kind: Interactable['kind'];
+  name: string;
+  pos: Pos;
+  open: boolean;
+  looted: boolean;
+  detail?: Pick<Interactable, 'mode' | 'check' | 'text' | 'loot' | 'link'>;
+}
+
+/** How many recent log lines each client receives. */
+const VIEW_LOG_LIMIT = 40;
 
 export interface ViewMap {
   id: string;
@@ -27,6 +50,11 @@ export interface ClientView {
   /** Currently visible tile indices; `null` = everything (DM). */
   visible: number[] | null;
   entities: Entity[];
+  objects: ViewObject[];
+  /** DM: every pending request. Player: their own. */
+  requests: PendingRequest[];
+  /** Recent notes addressed to this viewer. */
+  log: Note[];
   players: Player[];
 }
 
@@ -35,7 +63,11 @@ export function visibleTiles(state: SessionState, viewer: Actor): Set<number> | 
   if (viewer.role === 'dm') return null;
   const map = activeMap(state);
   const pc = Object.values(state.entities).find((e) => e.ownerId === viewer.playerId);
-  return pc ? computeFov(map, pc.pos, pc.vision) : new Set();
+  if (!pc) return new Set();
+  const closed = new Set(
+    map.objects.filter((o) => objectBlocksSight(o, state.objects[o.id])).map((o) => posKey(o.pos)),
+  );
+  return computeFov(map, pc.pos, pc.vision, (p) => closed.has(posKey(p)));
 }
 
 export function buildView(
@@ -80,6 +112,20 @@ export function buildView(
     },
     visible: vis ? [...vis] : null,
     entities,
+    objects: map.objects
+      .filter((o) => !vis || nextExplored.has(tileIndex(map, o.pos)))
+      .map((o) => {
+        const st = state.objects[o.id];
+        const base: ViewObject = { id: o.id, kind: o.kind, name: o.name, pos: o.pos, open: !!st?.open, looted: !!st?.looted };
+        return vis ? base : { ...base, detail: { mode: o.mode, check: o.check, text: o.text, loot: o.loot, link: o.link } };
+      }),
+    requests: vis ? state.requests.filter((r) => r.playerId === playerId) : state.requests,
+    log: state.log
+      .filter(
+        (n) =>
+          !vis || n.audience === 'all' || (typeof n.audience === 'object' && n.audience.playerId === playerId),
+      )
+      .slice(-VIEW_LOG_LIMIT),
     players: Object.values(state.players),
   };
   return { view, explored: nextExplored };

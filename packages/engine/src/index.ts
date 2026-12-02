@@ -7,4 +7,6 @@ export * from './commands';
 export * from './decide';
 export * from './apply';
 export * from './view';
+export * from './persist';
+export * from './predict';
 export * from './protocol';

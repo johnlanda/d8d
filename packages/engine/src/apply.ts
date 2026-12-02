@@ -1,6 +1,6 @@
 import type { Event } from './commands';
 import type { Pos } from './geometry';
-import type { Entity, SessionState } from './state';
+import { type Entity, LOG_LIMIT, type SessionState, addItems } from './state';
 
 /** Pure reducer. All decisions were made in `decide`; this only records facts. */
 export function apply(state: SessionState, e: Event): SessionState {
@@ -54,6 +54,26 @@ export function apply(state: SessionState, e: Event): SessionState {
         resolvedEncounters: [...state.resolvedEncounters, e.encounterId],
         combat: null,
       };
+    }
+    case 'doorSet':
+      return { ...state, objects: { ...state.objects, [e.objectId]: { ...state.objects[e.objectId], open: e.open } } };
+    case 'chestLooted': {
+      const ent = state.entities[e.entityId];
+      const objects = { ...state.objects, [e.objectId]: { ...state.objects[e.objectId], looted: true } };
+      if (!ent) return { ...state, objects };
+      const updated = { ...ent, inventory: addItems(ent.inventory, e.items) };
+      return { ...state, objects, entities: { ...state.entities, [ent.id]: updated } };
+    }
+    case 'partyTraveled':
+      return { ...state, activeMapId: e.mapId, entities: reposition(state.entities, e.placements) };
+    case 'requestOpened':
+      return { ...state, requests: [...state.requests, e.request] };
+    case 'requestClosed':
+      return { ...state, requests: state.requests.filter((r) => r.id !== e.requestId) };
+    case 'noted': {
+      const { type: _type, ...rest } = e;
+      const log = [...state.log, { id: state.nextNoteId, ...rest }].slice(-LOG_LIMIT);
+      return { ...state, log, nextNoteId: state.nextNoteId + 1 };
     }
   }
 }

@@ -1,7 +1,20 @@
-import { type ClientView, type Dir, type Entity, TILE_PROPS, floodReachable, posKey, sideOf } from '@d8d/engine';
+import {
+  type ClientView,
+  type Dir,
+  type Entity,
+  type Pos,
+  DIRS,
+  TILE_PROPS,
+  floodReachable,
+  objectBlocksMovement,
+  posKey,
+  samePos,
+  sideOf,
+  step,
+} from '@d8d/engine';
 import * as Phaser from 'phaser';
 import { net } from '../net';
-import { TILE, ensureCharTexture, generateTileTextures, tileKey } from './textures';
+import { TILE, ensureCharTexture, generateObjectTextures, generateTileTextures, objectKey, tileKey } from './textures';
 
 /** Minimum ms between steps while a key is held. */
 const STEP_MS = 140;
@@ -23,6 +36,10 @@ export class WorldScene extends Phaser.Scene {
   private keys!: Record<Dir, Phaser.Input.Keyboard.Key[]>;
   private lastStep = 0;
   private followingId: string | null = null;
+  private objects = new Map<string, Phaser.GameObjects.Image>();
+  private tooltip!: Phaser.GameObjects.Text;
+  /** Last direction pressed; E/Space interacts with the object in front. Client-only. */
+  private facing: Dir = 'S';
 
   constructor() {
     super('world');
@@ -30,23 +47,32 @@ export class WorldScene extends Phaser.Scene {
 
   create(): void {
     generateTileTextures(this);
+    generateObjectTextures(this);
     this.overlay = this.add.graphics().setDepth(5);
     this.fog = this.add.graphics().setDepth(20);
+    this.tooltip = this.add
+      .text(0, 0, '', { fontFamily: 'monospace', fontSize: '11px', color: '#ffd84f', backgroundColor: '#000000c0', padding: { x: 4, y: 2 } })
+      .setDepth(30)
+      .setVisible(false);
 
+    // No key capture: the sidebar has text inputs, and captured keys would never reach them.
     const kb = this.input.keyboard!;
     const K = Phaser.Input.Keyboard.KeyCodes;
+    const key = (code: number) => kb.addKey(code, false);
     this.keys = {
-      N: [kb.addKey(K.UP), kb.addKey(K.W)],
-      S: [kb.addKey(K.DOWN), kb.addKey(K.S)],
-      W: [kb.addKey(K.LEFT), kb.addKey(K.A)],
-      E: [kb.addKey(K.RIGHT), kb.addKey(K.D)],
+      N: [key(K.UP), key(K.W)],
+      S: [key(K.DOWN), key(K.S)],
+      W: [key(K.LEFT), key(K.A)],
+      E: [key(K.RIGHT), key(K.D)],
     };
     // Taps can start and end between frames, so step on keydown too, not only on held keys in update().
     for (const [dir, keys] of Object.entries(this.keys) as [Dir, Phaser.Input.Keyboard.Key[]][]) {
-      for (const key of keys) key.on('down', () => this.tryStep(dir, this.time.now));
+      for (const k of keys) k.on('down', () => this.tryStep(dir, this.time.now));
     }
+    for (const code of [K.E, K.SPACE, K.ENTER]) key(code).on('down', () => this.onActionKey());
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onPointer(p));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onHover(p));
     this.scale.on('resize', () => this.fitCamera());
 
     const unsubscribe = net.subscribe(() => this.render(net.getState().view));
@@ -57,26 +83,84 @@ export class WorldScene extends Phaser.Scene {
 
   /** Held keys repeat at STEP_MS. */
   update(time: number): void {
+    if (typing()) return;
     const dir = (Object.keys(this.keys) as Dir[]).find((d) => this.keys[d].some((k) => k.isDown));
     if (dir) this.tryStep(dir, time);
   }
 
-  private tryStep(dir: Dir, time: number): void {
+  /** The token this client controls: the DM's selection, or the player's own character. */
+  private controlledId(): string | null {
     const view = this.view;
-    if (!view || time - this.lastStep < STEP_MS) return;
-    const id = view.role === 'dm' ? net.getState().selectedId : view.youEntityId;
-    if (!id) return;
+    if (!view) return null;
+    return view.role === 'dm' ? net.getState().selectedId : view.youEntityId;
+  }
+
+  private tryStep(dir: Dir, time: number): void {
+    if (typing() || net.getState().dialog) return;
+    this.facing = dir;
+    const id = this.controlledId();
+    if (!id || time - this.lastStep < STEP_MS) return;
     this.lastStep = time;
-    net.send({ type: 'move', entityId: id, dir });
+    net.move(id, dir);
+  }
+
+  /** E / Space / Enter: dismiss the textbox, or interact with what's in front of you. */
+  private onActionKey(): void {
+    if (typing()) return;
+    if (net.getState().dialog) {
+      net.dismissDialog();
+      return;
+    }
+    // A focused sidebar button already handles Space/Enter itself.
+    if (document.activeElement instanceof HTMLButtonElement) return;
+    const view = this.view;
+    if (!view) return;
+    const id = this.controlledId();
+    const me = view.entities.find((e) => e.id === id);
+    if (!me) {
+      // DM with an object selected but no token: work it directly (doors, links).
+      const obj = view.objects.find((o) => o.id === net.getState().selectedObjectId);
+      if (view.role === 'dm' && obj) net.interact(null, obj.pos);
+      return;
+    }
+    const ahead = step(me.pos, this.facing);
+    const candidates = [ahead, ...DIRS.map((d) => step(me.pos, d))];
+    const target = candidates.find((p) => view.objects.some((o) => samePos(o.pos, p)));
+    if (target) net.interact(me.id, target);
   }
 
   private onPointer(p: Phaser.Input.Pointer): void {
     const view = this.view;
-    if (!view || view.role !== 'dm') return;
-    const x = Math.floor(p.worldX / TILE);
-    const y = Math.floor(p.worldY / TILE);
-    const hit = view.entities.find((e) => e.pos.x === x && e.pos.y === y);
-    net.select(hit?.id ?? null);
+    if (!view) return;
+    const tile = { x: Math.floor(p.worldX / TILE), y: Math.floor(p.worldY / TILE) };
+    const entity = view.entities.find((e) => samePos(e.pos, tile));
+    const obj = view.objects.find((o) => samePos(o.pos, tile));
+
+    if (view.role === 'dm') {
+      if (entity) net.select(entity.id);
+      else if (obj) net.selectObject(obj.id);
+      else net.select(null);
+      return;
+    }
+    // Players: click an adjacent object to use it.
+    const me = view.entities.find((e) => e.id === view.youEntityId);
+    if (me && obj && Math.abs(me.pos.x - tile.x) + Math.abs(me.pos.y - tile.y) <= 1) net.interact(me.id, obj.pos);
+  }
+
+  private onHover(p: Phaser.Input.Pointer): void {
+    const view = this.view;
+    const tile: Pos = { x: Math.floor(p.worldX / TILE), y: Math.floor(p.worldY / TILE) };
+    const obj = view?.objects.find((o) => samePos(o.pos, tile));
+    if (!obj) {
+      this.tooltip.setVisible(false);
+      return;
+    }
+    const state = obj.kind === 'door' ? (obj.open ? ' (open)' : '') : obj.kind === 'chest' && obj.looted ? ' (empty)' : '';
+    this.tooltip
+      .setText(obj.name + state)
+      .setPosition(tile.x * TILE + TILE / 2, tile.y * TILE - 4)
+      .setOrigin(0.5, 1)
+      .setVisible(true);
   }
 
   private render(view: ClientView | null): void {
@@ -87,6 +171,7 @@ export class WorldScene extends Phaser.Scene {
     if (fresh) {
       if (view.map.id !== this.mapId) this.buildMap(view);
       else this.updateTiles(view);
+      this.syncObjects(view);
       this.syncTokens(view);
       this.drawFog(view);
     }
@@ -102,6 +187,8 @@ export class WorldScene extends Phaser.Scene {
       tok.label.destroy();
     }
     this.tokens.clear();
+    for (const o of this.objects.values()) o.destroy();
+    this.objects.clear();
     this.followingId = null;
 
     const { width, tiles } = view.map;
@@ -161,6 +248,22 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  private syncObjects(view: ClientView): void {
+    const seen = new Set<string>();
+    for (const o of view.objects) {
+      seen.add(o.id);
+      const key = objectKey(o);
+      const img = this.objects.get(o.id);
+      if (img) img.setTexture(key);
+      else this.objects.set(o.id, this.add.image(o.pos.x * TILE, o.pos.y * TILE, key).setOrigin(0).setDepth(8));
+    }
+    for (const [id, img] of this.objects) {
+      if (seen.has(id)) continue;
+      img.destroy();
+      this.objects.delete(id);
+    }
+  }
+
   private drawFog(view: ClientView): void {
     this.fog.clear();
     if (!view.visible) return;
@@ -189,7 +292,10 @@ export class WorldScene extends Phaser.Scene {
     const focus = view.entities.find((e) => e.id === focusId);
     const c = view.combat;
     if (focus && c?.phase === 'battle' && sideOf(focus) === c.side) {
-      const occupied = new Set(view.entities.map((e) => posKey(e.pos)));
+      const occupied = new Set([
+        ...view.entities.map((e) => posKey(e.pos)),
+        ...view.objects.filter((o) => objectBlocksMovement(o, o)).map((o) => posKey(o.pos)),
+      ]);
       const passable = ({ x, y }: { x: number; y: number }) => {
         if (x < 0 || y < 0 || x >= view.map.width || y >= view.map.height) return false;
         const kind = view.map.tiles[y * view.map.width + x];
@@ -200,10 +306,9 @@ export class WorldScene extends Phaser.Scene {
     }
 
     const sel: Entity | undefined = view.role === 'dm' ? view.entities.find((e) => e.id === selectedId) : undefined;
-    if (sel) {
-      g.lineStyle(2, 0xffd84f, 1);
-      g.strokeRect(sel.pos.x * TILE + 1, sel.pos.y * TILE + 1, TILE - 2, TILE - 2);
-    }
+    const selObj = view.role === 'dm' ? view.objects.find((o) => o.id === net.getState().selectedObjectId) : undefined;
+    g.lineStyle(2, 0xffd84f, 1);
+    for (const p of [sel?.pos, selObj?.pos]) if (p) g.strokeRect(p.x * TILE + 1, p.y * TILE + 1, TILE - 2, TILE - 2);
   }
 
   private fitCamera(): void {
@@ -223,4 +328,10 @@ export class WorldScene extends Phaser.Scene {
       cam.setBounds(0, 0, mapW, mapH);
     }
   }
+}
+
+/** True while the user is typing in a form field, so game keys don't fire. */
+function typing(): boolean {
+  const el = document.activeElement;
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
 }

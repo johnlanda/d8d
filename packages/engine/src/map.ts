@@ -11,6 +11,44 @@ export const TILE_PROPS: Readonly<Record<TileKind, { walkable: boolean; opaque: 
   tree: { walkable: false, opaque: true },
 };
 
+export const ABILITIES = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'] as const;
+export type Ability = (typeof ABILITIES)[number];
+
+export interface ItemStack {
+  name: string;
+  qty: number;
+}
+
+export const INTERACTABLE_KINDS = ['door', 'chest', 'sign', 'link'] as const;
+export type InteractableKind = (typeof INTERACTABLE_KINDS)[number];
+
+/**
+ * How a player's interaction resolves:
+ * - auto: it just happens
+ * - check: the server rolls d20 against `check.dc`
+ * - ask: a request goes to the DM's inbox
+ * The DM's own interactions always succeed.
+ */
+export const INTERACT_MODES = ['auto', 'check', 'ask'] as const;
+export type InteractMode = (typeof INTERACT_MODES)[number];
+
+/** A placed object players can interact with. Doors block sight while closed; all objects but open doors block movement. */
+export interface Interactable {
+  /** Unique across the campaign. */
+  id: string;
+  kind: InteractableKind;
+  name: string;
+  pos: Pos;
+  mode: InteractMode;
+  check?: { ability: Ability; dc: number };
+  /** Sign text. */
+  text?: string;
+  /** Chest contents. */
+  loot?: ItemStack[];
+  /** Map link destination; the whole party travels. */
+  link?: { mapId: string; to: Pos };
+}
+
 export interface Trigger {
   pos: Pos;
   encounterId: string;
@@ -30,6 +68,7 @@ export interface GameMap {
   /** Battle maps: where encounter monsters are placed, in order. */
   enemySpawns: Pos[];
   triggers: Trigger[];
+  objects: Interactable[];
 }
 
 export interface MonsterTemplate {

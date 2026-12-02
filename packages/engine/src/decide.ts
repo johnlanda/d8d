@@ -1,7 +1,17 @@
-import type { Actor, Command, Decision, Event } from './commands';
+import type { Actor, Command, Decision, Event, Rng } from './commands';
 import { type Pos, isDir, posKey, samePos, step, DIRS } from './geometry';
-import { type GameMap, inBounds, isWalkableTile } from './map';
-import { type Combat, type Entity, type SessionState, activeMap, entityAt, sideOf } from './state';
+import { type GameMap, type Interactable, inBounds, isWalkableTile } from './map';
+import {
+  type Audience,
+  type Combat,
+  type Entity,
+  type SessionState,
+  activeMap,
+  entityAt,
+  isPassable,
+  objectAt,
+  sideOf,
+} from './state';
 
 export const PC_SPEED = 6;
 export const PC_VISION = 8;
@@ -10,12 +20,16 @@ const DEFAULT_COLOR = '#d94f4f';
 const ok = (...events: Event[]): Decision => ({ ok: true, events });
 const reject = (reason: string, quiet = false): Decision => ({ ok: false, reason, quiet });
 
-export function decide(state: SessionState, actor: Actor, cmd: Command): Decision {
+export function decide(state: SessionState, actor: Actor, cmd: Command, rng: Rng = Math.random): Decision {
   switch (cmd.type) {
     case 'join':
       return decideJoin(state, actor, cmd);
     case 'move':
       return decideMove(state, actor, cmd);
+    case 'interact':
+      return decideInteract(state, actor, cmd, rng);
+    case 'resolveRequest':
+      return decideResolve(state, actor, cmd);
     case 'setFrozen':
       if (actor.role !== 'dm') return reject('Only the DM can freeze the table');
       return ok({ type: 'frozenSet', frozen: Boolean(cmd.frozen) });
@@ -72,7 +86,7 @@ function decideMove(
 
   const map = activeMap(state);
   const to = step(e.pos, cmd.dir);
-  if (!isWalkableTile(map, to)) return reject('Blocked', true);
+  if (!isPassable(state, map, to)) return reject('Blocked', true);
   if (entityAt(state, to)) return reject('Occupied', true);
 
   const c = state.combat;
@@ -204,7 +218,7 @@ export function findFreeTile(
   occupied: ReadonlySet<string>,
   candidates: readonly Pos[],
 ): Pos | undefined {
-  const free = (p: Pos) => isWalkableTile(map, p) && !occupied.has(posKey(p));
+  const free = (p: Pos) => isWalkableTile(map, p) && !occupied.has(posKey(p)) && !objectAt(map, p);
   const direct = candidates.find(free);
   if (direct) return direct;
 
@@ -222,4 +236,157 @@ export function findFreeTile(
     }
   }
   return undefined;
+}
+
+// ── interactions ─────────────────────────────────────────────
+
+const VERB: Record<Interactable['kind'], string> = { door: 'open', chest: 'open', sign: 'read', link: 'take' };
+
+const note = (audience: Audience, text: string, style: 'log' | 'dialog' = 'log', title?: string): Event => ({
+  type: 'noted',
+  audience,
+  style,
+  text,
+  ...(title ? { title } : {}),
+});
+
+/** Where a private message for this character goes: its player, or the DM for NPCs. */
+const audienceFor = (ent: Entity | undefined): Audience => (ent?.ownerId ? { playerId: ent.ownerId } : 'dm');
+
+function decideInteract(
+  state: SessionState,
+  actor: Actor,
+  cmd: Extract<Command, { type: 'interact' }>,
+  rng: Rng,
+): Decision {
+  const map = activeMap(state);
+  const obj = cmd.target && objectAt(map, cmd.target);
+  if (!obj) return reject('Nothing to interact with there', true);
+
+  let ent: Entity | undefined;
+  if (cmd.entityId) {
+    ent = state.entities[cmd.entityId];
+    if (!ent) return reject('No such token');
+    if (actor.role === 'player' && ent.ownerId !== actor.playerId) return reject("That's not your character");
+    if (Math.abs(ent.pos.x - obj.pos.x) + Math.abs(ent.pos.y - obj.pos.y) > 1) return reject('Too far away', true);
+  } else if (actor.role !== 'dm') {
+    return reject('Pick a character');
+  }
+  if (actor.role === 'player' && state.frozen) return reject('The DM has frozen the table');
+
+  const c = state.combat;
+  if (c?.phase === 'deploy') return reject('Not during deployment');
+  if (c && obj.kind === 'link') return reject("You can't leave in the middle of a battle");
+  if (c?.phase === 'battle' && ent && sideOf(ent) !== c.side) return reject(`It's the ${c.side} phase`);
+
+  const st = state.objects[obj.id] ?? {};
+  if (obj.kind === 'door' && st.open) {
+    return ok({ type: 'doorSet', objectId: obj.id, open: false }, note('all', `${ent?.name ?? 'The DM'} closes the ${obj.name}.`));
+  }
+  if (obj.kind === 'chest' && st.looted) {
+    return ok(note(actor.role === 'dm' ? 'dm' : audienceFor(ent), `The ${obj.name} is empty.`, 'dialog', obj.name));
+  }
+  if (!ent && (obj.kind === 'chest' || obj.kind === 'sign')) return reject('Select a character to do that');
+
+  if (actor.role === 'dm') return ok(...effects(state, obj, ent));
+  const who = ent!.name;
+
+  switch (obj.mode) {
+    case 'auto':
+      return ok(...effects(state, obj, ent));
+    case 'check': {
+      const { ability, dc } = obj.check ?? { ability: 'STR', dc: 10 };
+      const roll = 1 + Math.floor(rng() * 20);
+      const success = roll >= dc;
+      const rolled = note('all', `${who} tries to ${VERB[obj.kind]} the ${obj.name}: d20 ${roll} vs DC ${dc} ${ability} (${success ? 'success' : 'failure'})`);
+      if (success) return ok(rolled, ...effects(state, obj, ent));
+      return ok(rolled, note(audienceFor(ent), failureText(obj), 'dialog', obj.name));
+    }
+    case 'ask': {
+      const id = `${obj.id}@${ent!.id}`;
+      if (state.requests.some((r) => r.id === id)) return reject('Already waiting for the DM');
+      const label = `${who} wants to ${VERB[obj.kind]} the ${obj.name}`;
+      return ok({ type: 'requestOpened', request: { id, playerId: ent!.ownerId ?? null, entityId: ent!.id, objectId: obj.id, label } });
+    }
+  }
+}
+
+function failureText(obj: Interactable): string {
+  switch (obj.kind) {
+    case 'door':
+    case 'chest':
+      return "It won't budge.";
+    case 'sign':
+      return "You can't make sense of it.";
+    case 'link':
+      return "You can't find a way through.";
+  }
+}
+
+/** What happens when an interaction succeeds. */
+function effects(state: SessionState, obj: Interactable, ent: Entity | undefined): Event[] {
+  const who = ent?.name ?? 'The DM';
+  switch (obj.kind) {
+    case 'door':
+      return [{ type: 'doorSet', objectId: obj.id, open: true }, note('all', `${who} opens the ${obj.name}.`)];
+    case 'chest': {
+      if (!ent) return [];
+      const items = obj.loot ?? [];
+      const list = items.length ? items.map((i) => (i.qty > 1 ? `${i.qty} ${i.name}` : i.name)).join(', ') : 'nothing';
+      return [
+        { type: 'chestLooted', objectId: obj.id, entityId: ent.id, items },
+        note('all', `${who} opens the ${obj.name} and finds ${list}.`),
+        note(audienceFor(ent), `You found: ${list}.`, 'dialog', obj.name),
+      ];
+    }
+    case 'sign':
+      return [
+        note('all', `${who} reads the ${obj.name}.`),
+        note(audienceFor(ent), obj.text ?? '...', 'dialog', obj.name),
+      ];
+    case 'link': {
+      const target = obj.link && state.campaign.maps[obj.link.mapId];
+      if (!obj.link || !target) return [note('dm', `The ${obj.name} leads nowhere (map missing).`)];
+      const taken = new Set<string>();
+      const placements: Record<string, Pos> = {};
+      const pcs = Object.values(state.entities)
+        .filter((e) => e.kind === 'pc')
+        .sort((a, b) => (a.id === ent?.id ? -1 : b.id === ent?.id ? 1 : a.id.localeCompare(b.id)));
+      for (const pc of pcs) {
+        const pos = findFreeTile(target, taken, [obj.link.to]);
+        if (!pos) continue;
+        taken.add(posKey(pos));
+        placements[pc.id] = pos;
+      }
+      return [
+        { type: 'partyTraveled', mapId: target.id, placements },
+        note('all', `${who} leads the party to ${target.name}.`),
+      ];
+    }
+  }
+}
+
+function decideResolve(
+  state: SessionState,
+  actor: Actor,
+  cmd: Extract<Command, { type: 'resolveRequest' }>,
+): Decision {
+  if (actor.role !== 'dm') return reject('Only the DM can answer requests');
+  const req = state.requests.find((r) => r.id === cmd.requestId);
+  if (!req) return reject('That request is gone');
+  const closed: Event = { type: 'requestClosed', requestId: req.id };
+  const ent = state.entities[req.entityId];
+  const to = audienceFor(ent);
+  const dmNote = String(cmd.note ?? '').trim().slice(0, 280);
+
+  if (!cmd.approve) {
+    return ok(closed, note(to, dmNote ? `The DM says no: ${dmNote}` : 'The DM says no.', 'dialog'), note('dm', `Denied: ${req.label}`));
+  }
+
+  const obj = activeMap(state).objects.find((o) => o.id === req.objectId);
+  if (!obj || !ent) return ok(closed, note('dm', `Approved, but it no longer applies: ${req.label}`));
+  const extra = dmNote ? [note(to, dmNote, 'dialog', 'The DM')] : [];
+  const st = state.objects[obj.id] ?? {};
+  const alreadyDone = (obj.kind === 'door' && st.open) || (obj.kind === 'chest' && st.looted);
+  return ok(closed, ...extra, ...(alreadyDone ? [] : effects(state, obj, ent)));
 }

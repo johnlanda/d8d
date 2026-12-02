@@ -1,5 +1,5 @@
-import type { ClientView, Note, PendingRequest, ViewObject } from '@d8d/engine';
-import { useState } from 'react';
+import type { Audience, ChatLine, ClientView, Note, PendingRequest, ViewObject } from '@d8d/engine';
+import { useEffect, useRef, useState } from 'react';
 import { net, useNet } from './net';
 
 function modeLabel(view: ClientView): string {
@@ -130,6 +130,8 @@ export function Sidebar() {
         </ul>
       </section>
 
+      <Chat view={view} />
+
       <Log notes={view.log} isDm={isDm} names={Object.fromEntries(view.players.map((p) => [p.id, p.name]))} />
 
       <footer>
@@ -194,6 +196,92 @@ function ObjectDetail({ obj }: { obj: ViewObject }) {
           {obj.kind === 'door' ? (obj.open ? 'Close door' : 'Open door') : 'Send the party through'}
         </button>
       )}
+    </section>
+  );
+}
+
+/** Recipient picker value: 'all', 'dm' or `p:<playerId>`. */
+function parseTarget(v: string): Audience {
+  return v === 'all' || v === 'dm' ? v : { playerId: v.slice(2) };
+}
+
+function chatTag(line: ChatLine, view: ClientView, names: Record<string, string>): string | null {
+  if (line.to === 'all') return null;
+  const mine =
+    view.role === 'dm' ? line.from.role === 'dm' : line.from.role === 'player' && line.from.playerId === view.playerId;
+  if (!mine) return `whisper from ${line.fromName}`;
+  return `whisper to ${line.to === 'dm' ? 'DM' : (names[line.to.playerId] ?? 'player')}`;
+}
+
+function Chat({ view }: { view: ClientView }) {
+  const [target, setTarget] = useState('all');
+  const [text, setText] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const names = Object.fromEntries(view.players.map((p) => [p.id, p.name]));
+  const others = view.players.filter((p) => p.id !== view.playerId);
+  const value = target === 'all' || (target === 'dm' && view.role !== 'dm') || others.some((p) => `p:${p.id}` === target) ? target : 'all';
+
+  // The view caps at 50 lines, so the length stops changing; the newest id always does.
+  const lastChatId = view.chat.at(-1)?.id ?? 0;
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lastChatId]);
+
+  const send = () => {
+    if (!text.trim()) return;
+    // Keep the draft if the socket is down (reconnecting); net.send drops the command in that case.
+    if (!net.send({ type: 'chat', to: parseTarget(value), text })) {
+      net.notify('Not connected — your message was not sent');
+      return;
+    }
+    setText('');
+    inputRef.current?.focus();
+  };
+
+  return (
+    <section className="chat">
+      <h2>Chat</h2>
+      <ol className="chat-lines" ref={listRef}>
+        {view.chat.map((l) => {
+          const tag = chatTag(l, view, names);
+          return (
+            <li key={l.id} className={tag ? 'whisper' : ''}>
+              <b>{l.fromName}</b>
+              {tag && <span className="muted"> ({tag})</span>}: {l.text}
+            </li>
+          );
+        })}
+      </ol>
+      <select value={value} onChange={(e) => setTarget(e.target.value)} aria-label="Send to">
+        <option value="all">Everyone</option>
+        {view.role !== 'dm' && <option value="dm">DM</option>}
+        {others.map((p) => (
+          <option key={p.id} value={`p:${p.id}`}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      <input
+        ref={inputRef}
+        value={text}
+        maxLength={500}
+        placeholder="Say something…"
+        aria-label="Chat message"
+        onChange={(e) => setText(e.target.value)}
+        // Keep game keys (WASD, arrows, E, Space, Enter) from reaching the Phaser listeners on window.
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          // Enter that confirms an IME composition (Japanese, Chinese…) must not send the draft.
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+            e.preventDefault();
+            send();
+          }
+        }}
+        // keyup is deliberately NOT stopped: if a movement key was held before focusing here, Phaser
+        // must still see its release, or the key stays "down" and the sprite walks on leaving chat.
+      />
     </section>
   );
 }

@@ -107,7 +107,8 @@ export class Room {
   }
 
   actorForToken(token: string): Actor | undefined {
-    return this.meta.tokens[token];
+    // Own properties only: 'constructor' etc. must not resolve to an inherited non-actor.
+    return Object.prototype.hasOwnProperty.call(this.meta.tokens, token) ? this.meta.tokens[token] : undefined;
   }
 
   attach(peer: Peer, actor: Actor): void {
@@ -143,7 +144,7 @@ export class Room {
     const records: EventRecord[] = decision.events.map((event) => ({ seq: ++this.seq, at, actor, event }));
     for (const { event } of records) {
       this.state = apply(this.state, event);
-      if (event.type !== 'moved' && event.type !== 'noted') console.log(`[${this.code}] ${event.type}`);
+      if (event.type !== 'moved' && event.type !== 'noted' && event.type !== 'chatSent') console.log(`[${this.code}] ${event.type}`);
     }
     this.storage.appendEvents(this.code, records);
     if (records.some((r) => r.event.type === 'playerJoined')) this.saveMeta();

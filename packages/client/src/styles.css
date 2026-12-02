@@ -501,3 +501,34 @@ h2.sub {
 .log li.dialog {
   color: var(--accent);
 }
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  max-height: 160px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.chat-lines li.whisper {
+  color: var(--accent);
+}
+
+.chat select {
+  background: var(--bg);
+  color: var(--text);
+  border: 2px solid var(--line);
+  padding: 6px;
+  font: inherit;
+}

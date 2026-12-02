@@ -3,6 +3,7 @@ import { computeFov } from './fov';
 import { type Pos, posKey } from './geometry';
 import { type Interactable, type TileKind, tileIndex } from './map';
 import {
+  type ChatLine,
   type Combat,
   type Entity,
   type Note,
@@ -10,6 +11,7 @@ import {
   type Player,
   type SessionState,
   activeMap,
+  canSeeChat,
   objectBlocksSight,
 } from './state';
 
@@ -26,6 +28,7 @@ export interface ViewObject {
 
 /** How many recent log lines each client receives. */
 const VIEW_LOG_LIMIT = 40;
+const VIEW_CHAT_LIMIT = 50;
 
 export interface ViewMap {
   id: string;
@@ -56,6 +59,8 @@ export interface ClientView {
   /** Recent notes addressed to this viewer. */
   log: Note[];
   players: Player[];
+  /** Recent chat this viewer is a party to (group lines and their own whispers). Filtered server-side. */
+  chat: ChatLine[];
 }
 
 /** `null` means omniscient (DM). */
@@ -127,6 +132,7 @@ export function buildView(
       )
       .slice(-VIEW_LOG_LIMIT),
     players: Object.values(state.players),
+    chat: state.chat.filter((l) => canSeeChat(l, viewer)).slice(-VIEW_CHAT_LIMIT),
   };
   return { view, explored: nextExplored };
 }

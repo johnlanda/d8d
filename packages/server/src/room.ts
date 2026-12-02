@@ -143,7 +143,7 @@ export class Room {
     const records: EventRecord[] = decision.events.map((event) => ({ seq: ++this.seq, at, actor, event }));
     for (const { event } of records) {
       this.state = apply(this.state, event);
-      if (event.type !== 'moved' && event.type !== 'noted') console.log(`[${this.code}] ${event.type}`);
+      if (event.type !== 'moved' && event.type !== 'noted' && event.type !== 'chatSent') console.log(`[${this.code}] ${event.type}`);
     }
     this.storage.appendEvents(this.code, records);
     if (records.some((r) => r.event.type === 'playerJoined')) this.saveMeta();

@@ -1,6 +1,6 @@
 import type { Dir, Pos } from './geometry';
 import type { ItemStack } from './map';
-import type { Audience, Combat, Entity, PendingRequest, Player, Side } from './state';
+import type { Audience, ChatSender, Combat, Entity, PendingRequest, Player, Side } from './state';
 
 export type Actor = { role: 'dm' } | { role: 'player'; playerId: string };
 
@@ -14,7 +14,9 @@ export type Command =
   | { type: 'setFrozen'; frozen: boolean }
   | { type: 'beginBattle' }
   | { type: 'endPhase' }
-  | { type: 'endEncounter' };
+  | { type: 'endEncounter' }
+  /** Chat; allowed at any time (frozen, in combat). `to`: 'all', 'dm' or `{ playerId }`. */
+  | { type: 'chat'; to: Audience; text: string };
 
 /** Facts. Applied by `apply`; carry everything needed so the reducer stays trivial (dice results included). */
 export type Event =
@@ -42,6 +44,7 @@ export type Event =
   | { type: 'partyTraveled'; mapId: string; placements: Record<string, Pos> }
   | { type: 'requestOpened'; request: PendingRequest }
   | { type: 'requestClosed'; requestId: string }
+  | { type: 'chatSent'; from: ChatSender; fromName: string; to: Audience; text: string }
   | { type: 'noted'; audience: Audience; style: 'log' | 'dialog'; text: string; title?: string };
 
 export type Decision =

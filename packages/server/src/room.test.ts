@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync, appendFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sampleCampaign } from '@d8d/content';
@@ -49,6 +49,35 @@ describe('Room', () => {
     expect(dm.last('view').online).toEqual(['dm']);
   });
 
+  it('a whisper between two players reaches only those two', () => {
+    const room = Room.create('TEST', sampleCampaign);
+    const bob = { role: 'player' as const, playerId: 'p2' };
+    const carol = { role: 'player' as const, playerId: 'p3' };
+    room.dispatch(kira, joinKira);
+    room.dispatch(bob, { type: 'join', playerId: 'p2', name: 'Bob', color: '#4fbf6a' });
+    room.dispatch(carol, { type: 'join', playerId: 'p3', name: 'Carol', color: '#d9a84f' });
+    const dm = new StubPeer();
+    const pk = new StubPeer();
+    const pb = new StubPeer();
+    const pc = new StubPeer();
+    room.attach(dm, { role: 'dm' });
+    room.attach(pk, kira);
+    room.attach(pb, bob);
+    room.attach(pc, carol);
+
+    expect(room.handle(pk, { type: 'chat', to: { playerId: 'p2' }, text: 'secret' }, 1).ok).toBe(true);
+    const texts = (p: StubPeer) => p.last('view').view.chat.map((l) => l.text);
+    expect(texts(pk)).toEqual(['secret']);
+    expect(texts(pb)).toEqual(['secret']);
+    expect(texts(dm)).toEqual([]);
+    expect(texts(pc)).toEqual([]);
+    // Nothing on the wire to anyone else contains it.
+    for (const p of [dm, pc]) expect(JSON.stringify(p.messages)).not.toContain('secret');
+
+    room.handle(pk, { type: 'chat', to: 'all', text: 'hi all' }, 2);
+    for (const p of [dm, pk, pb, pc]) expect(texts(p).at(-1)).toBe('hi all');
+  });
+
   it('tokens resume the right actor', () => {
     const room = Room.create('TEST', sampleCampaign);
     expect(room.actorForToken(room.dmToken)).toEqual({ role: 'dm' });
@@ -89,6 +118,33 @@ describe('persistence', () => {
     const p2 = new StubPeer();
     again.attach(p2, kira);
     expect(p2.last('view').view.map.tiles.filter((t) => t !== null).length).toBeGreaterThanOrEqual(exploredBefore);
+  });
+
+  it('chat survives a restart via the event log and via a snapshot', () => {
+    const room = new RoomRegistry(store).create(sampleCampaign.id);
+    room.dispatch(kira, joinKira);
+    room.dispatch(kira, { type: 'chat', to: 'dm', text: 'one' });
+    const viaLog = Room.restore(store.loadSession(room.code)!, sampleCampaign, store);
+    expect(viaLog.state.chat.map((l) => l.text)).toEqual(['one']);
+    room.snapshot();
+    room.dispatch(kira, { type: 'chat', to: 'all', text: 'two' });
+    const viaSnap = Room.restore(store.loadSession(room.code)!, sampleCampaign, store);
+    expect(viaSnap.state).toEqual(room.state);
+    expect(viaSnap.state.chat.map((l) => l.text)).toEqual(['one', 'two']);
+  });
+
+  it('a snapshot saved before chat existed still loads', () => {
+    const room = new RoomRegistry(store).create(sampleCampaign.id);
+    room.dispatch(kira, joinKira);
+    room.snapshot();
+    const path = join(dir, 'sessions', room.code, 'snapshot.json');
+    const snap = JSON.parse(readFileSync(path, 'utf8'));
+    delete snap.state.chat;
+    delete snap.state.nextChatId;
+    writeFileSync(path, JSON.stringify(snap));
+    const restored = Room.restore(store.loadSession(room.code)!, sampleCampaign, store);
+    expect(restored.state.chat).toEqual([]);
+    expect(restored.dispatch(kira, { type: 'chat', to: 'all', text: 'hi' }).ok).toBe(true);
   });
 
   it('registry loads sessions lazily and lists them for the lobby', () => {

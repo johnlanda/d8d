@@ -3,6 +3,7 @@ import { type Pos, isDir, posKey, samePos, step, DIRS } from './geometry';
 import { type GameMap, type Interactable, inBounds, isWalkableTile } from './map';
 import {
   type Audience,
+  CHAT_MAX_LENGTH,
   type Combat,
   type Entity,
   type SessionState,
@@ -41,9 +42,38 @@ export function decide(state: SessionState, actor: Actor, cmd: Command, rng: Rng
       return decideEndPhase(state, actor);
     case 'endEncounter':
       return decideEndEncounter(state, actor);
+    case 'chat':
+      return decideChat(state, actor, cmd);
     default:
       return reject('Unknown command');
   }
+}
+
+function decideChat(state: SessionState, actor: Actor, cmd: Extract<Command, { type: 'chat' }>): Decision {
+  let fromName = 'DM';
+  if (actor.role === 'player') {
+    const me = state.players[actor.playerId];
+    if (!me) return reject('You are not in this session');
+    fromName = me.name;
+  }
+  const text = typeof cmd.text === 'string' ? cmd.text.trim() : '';
+  if (!text) return reject('Type a message first');
+  if (text.length > CHAT_MAX_LENGTH) return reject(`Messages are limited to ${CHAT_MAX_LENGTH} characters`);
+
+  const raw: unknown = cmd.to;
+  let to: Audience;
+  if (raw === 'all') to = 'all';
+  else if (raw === 'dm') {
+    if (actor.role === 'dm') return reject("You can't whisper to yourself");
+    to = 'dm';
+  } else if (typeof raw === 'object' && raw !== null && typeof (raw as { playerId?: unknown }).playerId === 'string') {
+    const playerId = (raw as { playerId: string }).playerId;
+    if (actor.role === 'player' && actor.playerId === playerId) return reject("You can't whisper to yourself");
+    if (!Object.prototype.hasOwnProperty.call(state.players, playerId)) return reject('That player is not in the session');
+    to = { playerId };
+  } else return reject('Unknown recipient');
+
+  return ok({ type: 'chatSent', from: actor, fromName, to, text });
 }
 
 function decideJoin(

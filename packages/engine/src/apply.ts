@@ -1,6 +1,6 @@
 import type { Event } from './commands';
 import type { Pos } from './geometry';
-import { type Entity, LOG_LIMIT, type SessionState, addItems } from './state';
+import { CHAT_LIMIT, type Entity, LOG_LIMIT, type SessionState, addItems } from './state';
 
 /** Pure reducer. All decisions were made in `decide`; this only records facts. */
 export function apply(state: SessionState, e: Event): SessionState {
@@ -70,6 +70,11 @@ export function apply(state: SessionState, e: Event): SessionState {
       return { ...state, requests: [...state.requests, e.request] };
     case 'requestClosed':
       return { ...state, requests: state.requests.filter((r) => r.id !== e.requestId) };
+    case 'chatSent': {
+      const { type: _type, ...rest } = e;
+      const chat = [...state.chat, { id: state.nextChatId, ...rest }].slice(-CHAT_LIMIT);
+      return { ...state, chat, nextChatId: state.nextChatId + 1 };
+    }
     case 'noted': {
       const { type: _type, ...rest } = e;
       const log = [...state.log, { id: state.nextNoteId, ...rest }].slice(-LOG_LIMIT);

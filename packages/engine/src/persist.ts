@@ -27,6 +27,8 @@ export function rehydrate(campaign: Campaign, saved: PersistedState): SessionSta
     requests: legacy.requests ?? [],
     log: legacy.log ?? [],
     nextNoteId: legacy.nextNoteId ?? 1,
+    chat: legacy.chat ?? [],
+    nextChatId: legacy.nextChatId ?? 1,
     campaign,
   };
 

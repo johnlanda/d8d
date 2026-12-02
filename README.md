@@ -1,6 +1,6 @@
 # d8d
 
-An 8-bit, top-down tabletop for running D&D-style campaigns. The DM builds maps and stories; players join a live session on their own laptops and walk their sprites around the world. Voice/chat stays at the table or on Discord.
+An 8-bit, top-down tabletop for running D&D-style campaigns. The DM builds maps and stories; players join a live session on their own laptops and walk their sprites around the world. Voice stays at the table or on Discord; a simple text chat (to the group, or whispered to one player or the DM) is built in.
 
 ## Run it
 
@@ -16,6 +16,8 @@ pnpm dev
 Sessions survive server restarts and page refreshes: everyone reconnects automatically.
 
 Controls: arrow keys / WASD to move; **E / Space** to use the object in front of you (or click an adjacent one); E / Space / Enter also dismisses the textbox. The DM clicks a token (or its name in the sidebar) to select it and moves it with the same keys, or clicks an object to see its details, open/close doors, or send the party through a map link.
+
+Chat (sidebar): pick **Everyone**, **DM** (players only) or a player, type, and press **Enter**. Whispers are marked "whisper to …" / "whisper from …" and only their sender and recipient receive them (not even the DM sees player-to-player whispers). Chat works while frozen and in battle. Keys typed in the chat box (WASD, arrows, E, Space, Enter) never reach the game.
 
 ```bash
 pnpm test        # engine, content and server tests
@@ -45,6 +47,7 @@ Key ideas:
 - **Grid stepping.** One tile per step, 4 directions. Movement state stays discrete and cheap to sync.
 - **Interactables.** Doors, chests, signs and map links are authored on the map; their changing state (open, looted) lives in the session. Each resolves as **Auto**, **Check** (the server rolls d20 vs DC; the roll is stored in the event so replays match) or **Ask DM** (a request lands in the DM's inbox to allow or deny with a note). The DM's own interactions always succeed. Closed doors block sight; every object except an open door blocks movement.
 - **Notes.** One `noted` event feeds both the session log and private 8-bit textboxes (sign text, loot found, DM replies), each with an audience: everyone, the DM, or one player.
+- **Chat.** A `chat` command becomes a `chatSent` event (sender, display name, recipient, text) stored in `SessionState.chat`, beside the log rather than in it: the DM sees every log note, but must not see player-to-player whispers. `buildView` sends each client only the lines it is a party to; older saves without `chat` load with it empty.
 - **Client-side prediction.** `canStepInView` mirrors the movement rules against what the client can see, so your sprite moves on keypress. Each command carries a `seq`; views carry `ack`. Unacked steps are layered over the server view; a rejection rolls them back.
 
 ## Data

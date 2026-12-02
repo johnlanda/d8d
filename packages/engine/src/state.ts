@@ -64,6 +64,32 @@ export interface Note {
   title?: string;
 }
 
+/** Who sent a chat line (same shape as an `Actor`). */
+export type ChatSender = { role: 'dm' } | { role: 'player'; playerId: string };
+
+export const CHAT_MAX_LENGTH = 500;
+export const CHAT_LIMIT = 200;
+
+/** A chat message. `to` 'all' = the group, 'dm' = whisper to the DM, `{ playerId }` = whisper to that player. */
+export interface ChatLine {
+  id: number;
+  from: ChatSender;
+  /** Sender's display name when it was sent. */
+  fromName: string;
+  to: Audience;
+  text: string;
+}
+
+/** Group lines are public; a whisper is visible only to its sender and its recipient. */
+export function canSeeChat(line: ChatLine, viewer: ChatSender): boolean {
+  if (line.to === 'all') return true;
+  if (viewer.role === 'dm') return line.from.role === 'dm' || line.to === 'dm';
+  return (
+    (line.from.role === 'player' && line.from.playerId === viewer.playerId) ||
+    (typeof line.to === 'object' && line.to.playerId === viewer.playerId)
+  );
+}
+
 /** Live session state, layered over immutable campaign content. Everyone is on one active map. */
 export interface SessionState {
   campaign: Campaign;
@@ -78,6 +104,9 @@ export interface SessionState {
   requests: PendingRequest[];
   log: Note[];
   nextNoteId: number;
+  /** Player chat. Kept apart from `log`: the DM sees every log note, but must not see player-to-player whispers. */
+  chat: ChatLine[];
+  nextChatId: number;
 }
 
 export const LOG_LIMIT = 200;
@@ -98,6 +127,8 @@ export function createSession(campaign: Campaign): SessionState {
     requests: [],
     log: [],
     nextNoteId: 1,
+    chat: [],
+    nextChatId: 1,
   };
 }
 

@@ -16,6 +16,7 @@ function view(over: Partial<ClientView> = {}): ClientView {
     requests: [],
     log: [],
     players: [],
+    chat: [],
     ...over,
   };
 }

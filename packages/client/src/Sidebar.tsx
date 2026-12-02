@@ -222,14 +222,20 @@ function Chat({ view }: { view: ClientView }) {
   const others = view.players.filter((p) => p.id !== view.playerId);
   const value = target === 'all' || (target === 'dm' && view.role !== 'dm') || others.some((p) => `p:${p.id}` === target) ? target : 'all';
 
+  // The view caps at 50 lines, so the length stops changing; the newest id always does.
+  const lastChatId = view.chat.at(-1)?.id ?? 0;
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [view.chat.length]);
+  }, [lastChatId]);
 
   const send = () => {
     if (!text.trim()) return;
-    net.send({ type: 'chat', to: parseTarget(value), text });
+    // Keep the draft if the socket is down (reconnecting); net.send drops the command in that case.
+    if (!net.send({ type: 'chat', to: parseTarget(value), text })) {
+      net.notify('Not connected — your message was not sent');
+      return;
+    }
     setText('');
     inputRef.current?.focus();
   };
@@ -272,7 +278,8 @@ function Chat({ view }: { view: ClientView }) {
             send();
           }
         }}
-        onKeyUp={(e) => e.stopPropagation()}
+        // keyup is deliberately NOT stopped: if a movement key was held before focusing here, Phaser
+        // must still see its release, or the key stays "down" and the sprite walks on leaving chat.
       />
     </section>
   );

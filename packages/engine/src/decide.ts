@@ -52,9 +52,10 @@ export function decide(state: SessionState, actor: Actor, cmd: Command, rng: Rng
 function decideChat(state: SessionState, actor: Actor, cmd: Extract<Command, { type: 'chat' }>): Decision {
   let fromName = 'DM';
   if (actor.role === 'player') {
-    const me = state.players[actor.playerId];
-    if (!me) return reject('You are not in this session');
-    fromName = me.name;
+    if (!Object.prototype.hasOwnProperty.call(state.players, actor.playerId)) {
+      return reject('You are not in this session');
+    }
+    fromName = state.players[actor.playerId]!.name;
   }
   const text = typeof cmd.text === 'string' ? cmd.text.trim() : '';
   if (!text) return reject('Type a message first');

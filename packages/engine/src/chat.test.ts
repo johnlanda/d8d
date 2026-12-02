@@ -52,6 +52,9 @@ describe('chat', () => {
     expect(reason(s, DM, { type: 'chat', to: 'dm', text: 'me' })).not.toBeNull();
     expect(reason(s, DM, { type: 'chat', to: { playerId: 'nobody' }, text: 'hi' })).not.toBeNull();
     expect(reason(s, carol, { type: 'chat', to: 'all', text: 'hi' })).not.toBeNull(); // not in session
+    for (const id of ['constructor', 'toString', '__proto__']) {
+      expect(reason(s, { role: 'player', playerId: id }, { type: 'chat', to: 'all', text: 'hi' })).toMatch(/not in/);
+    }
   });
 
   it('works while frozen and during an encounter, changing nothing else', () => {

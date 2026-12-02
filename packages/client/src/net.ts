@@ -129,8 +129,14 @@ class Net {
     this.open();
   }
 
-  send(cmd: SessionCommand): void {
-    this.raw({ t: 'cmd', cmd, seq: ++this.seq });
+  /** Returns false when the socket isn't open and the command was dropped. */
+  send(cmd: SessionCommand): boolean {
+    return this.raw({ t: 'cmd', cmd, seq: ++this.seq });
+  }
+
+  /** Surface a short message in the sidebar notice. */
+  notify(notice: string): void {
+    this.flash(notice);
   }
 
   /** Move with client-side prediction: our sprite steps now, the server confirms or corrects. */
@@ -182,8 +188,10 @@ class Net {
     ws?.close();
   }
 
-  private raw(msg: ClientMsg): void {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+  private raw(msg: ClientMsg): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify(msg));
+    return true;
   }
 
   private refreshView(): void {

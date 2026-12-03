@@ -1,4 +1,4 @@
-import type { Audience, ChatLine, ClientView, Note, PendingRequest, ViewObject } from '@d8d/engine';
+import type { Audience, ClientView, Note, PendingRequest, ViewObject } from '@d8d/engine';
 import { useEffect, useRef, useState } from 'react';
 import { chatTag } from './chatTag';
 import { net, useNet } from './net';

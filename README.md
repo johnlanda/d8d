@@ -17,7 +17,7 @@ Sessions survive server restarts and page refreshes: everyone reconnects automat
 
 Controls: arrow keys / WASD to move; **E / Space** to use the object in front of you (or click an adjacent one); E / Space / Enter also dismisses the textbox. The DM clicks a token (or its name in the sidebar) to select it and moves it with the same keys, or clicks an object to see its details, open/close doors, or send the party through a map link.
 
-Chat (sidebar): pick **Everyone**, **DM** (players only) or a player, type, and press **Enter**. A received whisper reads "whisper to you", and only their sender and recipient receive them (not even the DM sees player-to-player whispers). Chat works while frozen and in battle. Keys typed in the chat box (WASD, arrows, E, Space, Enter) never reach the game.
+Chat (sidebar): pick **Everyone**, **DM** (players only) or a player, type, and press **Enter**. Whispers are marked "whisper to …" for the sender and "whisper to you" for the recipient, and only their sender and recipient receive them (not even the DM sees player-to-player whispers). Chat works while frozen and in battle. Keys typed in the chat box (WASD, arrows, E, Space, Enter) never reach the game.
 
 ```bash
 pnpm test        # engine, content and server tests

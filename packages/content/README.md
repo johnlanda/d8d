@@ -10,16 +10,9 @@ accepts.
 ## Modules
 
 - `src/index.ts` — re-exports everything from `./schema` and `./sample`.
-- `src/schema.ts` — `interactableSchema`, `gameMapSchema`, `encounterSchema`
-  and `campaignSchema`, plus `parseCampaign(data)`, which returns a
-  `Campaign`. `campaignSchema` also checks cross-references (start map,
-  encounter battle maps, link targets, trigger encounters, unique object ids).
-- `src/sample.ts` — `sampleCampaign` ("The Sunken Keep (sample)"), with the
-  maps `ruin-approach`, `ruin-cellar` and `ruin-battle` and the
-  `goblin-ambush` encounter.
-- `src/content.test.ts` — checks that `sampleCampaign` passes
-  `parseCampaign`, that battle maps have enough deploy and enemy spawns, and
-  that a dangling `startMapId` is rejected.
+- `src/schema.ts` — zod schemas for campaign data and `parseCampaign(data)`.
+- `src/sample.ts` — `sampleCampaign`, the hand-written sample campaign.
+- `src/content.test.ts` — tests that `sampleCampaign` validates and bad references are rejected.
 
 ## Used by
 

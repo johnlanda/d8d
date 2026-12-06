@@ -27,4 +27,4 @@ From the repository root:
 pnpm test packages/engine
 ```
 
-This runs Vitest on the `*.test.ts` files in `packages/engine/src`. `pnpm test` with no argument runs every package's tests, and `pnpm typecheck` type-checks all packages.
+This runs Vitest on the `*.test.ts` files in `packages/engine/src`.
